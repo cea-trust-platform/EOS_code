@@ -13,7 +13,28 @@ Légende :
 
 
 ============================
- EOS-2.2.0       :: 15-11-2024
+ EOS-2.3.0       :: 11-2026
+============================
+Fonctionnalités :
++ Interpolateur : interpolation bicubique par défaut, inversion h(p,T) plus rapide (07/2026)
++ Interpolateur : maillages tuilés chargés par petits blocs mis en cache, outil eos_ipp_tiler (08/2026)
++ Générateur de maillages EOS_IGen : raffinement local sur plusieurs propriétés, critère de qualité (08/2026)
++ Ouverture d'un interpolateur par son chemin : EOS("EOS_Ipp", chemin) (10/2026)
++ Mixing : jusqu'à 5 gaz incondensables (04/2026)
++ API Python : fluides Mixing et interpolateur, génération de maillages, get/describe/fluids_available (04-09/2026)
++ Profilage des performances avec Tracy, option --with-tracy (04/2026)
++ Documentation migrée vers Sphinx, nouvelles pages (interpolateur, Mixing, API Python, IHM) (08-09/2026)
+
+Structure EOS :
++ Refonte de la gestion mémoire (tableaux à capacité, aliasing, vues EOS_Field) : temps de calcul réduits (04-10/2026)
++ CoolProp : compilation refondue (static/shared, FindCoolProp) et un seul update d'état par calcul (07-10/2026)
++ OpenMP : état propre à chaque thread, compteurs atomiques (10/2026)
++ Banc de performance EOSBench (08/2026)
+- Correction de la fraction d'incondensables (07/2026)
+- Corrections mineures : dérivée de mu (Mixing), cpsum, MED > 6.1.0, Refprop 9/10, warnings (2026)
+
+============================
+ EOS-2.2.0       :: 14-11-2025
 ============================
 Features :
 +Ajout du plugin COOLPROP (15/11/2024)
