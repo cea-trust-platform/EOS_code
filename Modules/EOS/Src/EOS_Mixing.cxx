@@ -16,6 +16,8 @@
 
 
 #include "EOS_Mixing.hxx"
+#include "EOS/API/EOS_Error.hxx"
+#include "EOS/API/EOS_Error_Field.hxx"
 #include "Language/API/RegisterType.hxx"
 #include "Language/API/Object_i.hxx"
 #include "Language/API/Types_Info.hxx"
@@ -457,11 +459,21 @@ std::fill(std::begin(ic), std::end(ic), -1);
       EOS_Field Pv("Pv","p",NEPTUNE::p,xPv);
       ArrOfDouble xhv(nsca);
       EOS_Field hv("hv","h",NEPTUNE::h,xhv);
-
+      EOS_Error worst_pv_hv_ph = EOS_Error::good;
       for (int i=0; i<nsca; i++)
       {
-        this->compute_pv_hv_ph(input[iP][i], input[ih][i], Pv[i], hv[i], C0[i], C1[i], C2[i], C3[i], C4[i], C5[i]);
+        EOS_Error worst = this->compute_pv_hv_ph(input[iP][i], input[ih][i], Pv[i], hv[i], C0[i], C1[i], C2[i], C3[i], C4[i], C5[i]);
+        if(worst != EOS_Error::good)
+        {
+          worst_pv_hv_ph = worst;
+        }
       }
+      if(worst_pv_hv_ph != EOS_Error::good)
+      {
+       // errfield = EOS_Internal_Error( 1,worst_pv_hv_ph);
+        return worst_pv_hv_ph;
+      }
+
       //
       // Calcul de toutes les proprietes standards, apres convergence calcul Pv, Hv
       //
@@ -1476,8 +1488,7 @@ std::fill(std::begin(ic), std::end(ic), -1);
       double& cpsum,     // Σ(ci * cpi) [J/kg/K]
       double& dcpsum,    // Σ(ci * dcp/dT)
       double& xrsum,     // Σ(ci * prxr)
-      double& hi7sum,    // Σ(ci * (hi - cpi*TSS7))
-      double& valp       // Critère de convergence pression
+      double& hi7sum    // Σ(ci * (hi - cpi*TSS7))
   ) const
   {
       double cpi = 0.0;
@@ -1501,8 +1512,6 @@ std::fill(std::begin(ic), std::end(ic), -1);
           dcpsum += c[i] * dcpi;
           xrsum  += c[i] * (*this)[i].fluid().get_prxr();
           hi7sum += c[i] * hi - c[i] * cpi * TSS7;
-
-          valp = std::min(valp, epspp * c[i]);
       }
   }
 
@@ -1513,12 +1522,20 @@ std::fill(std::begin(ic), std::end(ic), -1);
 //    noncondensible gas are perfect
 //
   // TODO faire proprement les erreurs (EOS_Internal_Error)
-  int EOS_Mixing::compute_pv_hv_ph(double P, double h, double &Pv, double &hv,
+  EOS_Error EOS_Mixing::compute_pv_hv_ph(double P, double h, double &Pv, double &hv,
                  double c_0, double c_1, double c_2, double c_3, double c_4, double c_5) const
   { ZoneScopedN("EOS_Mixing::compute_pv_hv_ph");
     ArrOfDouble c(nb_fluids) ;
     totab(c, c_0 ,c_1, c_2, c_3, c_4, c_5) ;
     EOS_Internal_Error err;
+
+    //get fluid's limit
+    double p_max=0;
+    double h_max=0;
+    double h_min=0;
+    (*this)[0].fluid().get_p_max(p_max);
+    (*this)[0].fluid().get_h_max(h_max);
+    (*this)[0].fluid().get_h_min(h_min);
 
     //  Ref temp 
     double Tcrit = 0.0;
@@ -1546,8 +1563,9 @@ std::fill(std::begin(ic), std::end(ic), -1);
     // Init compute terms : 
     // input : P init, Tcrit Fluid, TSS7K, TSS7 [°C], c, valp
     // output : cpsum, dcpsum, xrsum, hi7sum
-    compute_mixture_thermal_terms(P, Tcrit, TSS7K, TSS7, c, cpsum, dcpsum, xrsum, hi7sum, valp );
-        
+    compute_mixture_thermal_terms(P, Tcrit, TSS7K, TSS7, c, cpsum, dcpsum, xrsum, hi7sum);
+    for (int i = 1; i < nb_fluids; ++i)
+      valp = std::min(valp, epspp * c[i]);      
     //
     // init Pv
     //
@@ -1637,7 +1655,7 @@ std::fill(std::begin(ic), std::end(ic), -1);
       drvpv = xdrvpv[0];
       drvhv = xdrvhv[0]; 
 
-      compute_mixture_thermal_terms(Pv, Tg, TSS7K, TSS7, c, cpsum, dcpsum, xrsum, hi7sum, valp);
+      compute_mixture_thermal_terms(Pv, Tg, TSS7K, TSS7, c, cpsum, dcpsum, xrsum, hi7sum);
 
       // resolution du systeme
       double TgC = Tg-273.15;
@@ -1659,16 +1677,20 @@ std::fill(std::begin(ic), std::end(ic), -1);
       Pv = std::max(1.0e-10, std::max(1.0e-2*c[0],Pv+dpvr));
       hv = hv + dhvr;
 
+      if(Pv > p_max || Pv < -1.0 ){
+        return EOS_Error::bad;
+      }
       xpv[0]=Pv;
       xhv[0]=hv;
       
     }
-    //
-    // Verification convergence TODO implementer erreur propre
-    //
+     if((xhv[0] > h_max) || (xhv[0] < h_min))
+    {
+       return EOS_Error::bad;
+    }
     if ( (k >= nb_iter_max) && ((fabs(dpvr) > valp) || (fabs(dhvr) > valh)) )
     {
-      return EOS_Error::error ;
+      return EOS_Error::bad;
     }
     return EOS_Error::good;
   }
