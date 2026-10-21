@@ -53,6 +53,7 @@ Structure EOS:
 - Correction d’un bug mémoire dans les tables CATHARE2 (14/10/2025)
 - Correction de warnings (14/10/2025)
 Modèles Thermodynamiques (M.T.) :
+- CoolProp : états métastables (liquide surchauffé, vapeur sous-refroidie) calculés dans la phase imposée pour les entrées (p,h), (p,s) et (p,u), au lieu du mélange diphasique renvoyé par le flash CoolProp (20/10/2026)
 
 ============================
  EOS-2.1.0       :: 15-11-2024

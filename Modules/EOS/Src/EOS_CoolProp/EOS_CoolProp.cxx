@@ -29,6 +29,9 @@
 #include <cmath>
 #include <iostream>
 #include <limits>
+#include <sstream>
+#include <stdexcept>
+#include <string>
 #include <vector>
 
 namespace NEPTUNE_EOS
@@ -179,6 +182,54 @@ namespace NEPTUNE_EOS
                                  CoolProp::input_pairs pair, double value1, double value2)
     { state.unspecify_phase() ;
       state.update(pair, value1, value2) ;
+    }
+
+    //! Set the state to the metastable state of the imposed phase at (p, value)
+    /*!
+     * The (p, h), (p, s) and (p, u) flashes of CoolProp ignore the imposed
+     * phase : when the point lies inside the saturation dome they return the
+     * two-phase mixture, whose temperature is the saturation temperature and
+     * whose density or heat capacity mean nothing for the phase of this
+     * object. The point is then a metastable state of that phase, superheated
+     * liquid or subcooled vapour, which CoolProp does evaluate from (p, T)
+     * with the phase imposed. Its temperature is found by Newton iterations
+     * on the (p, T) flash, started from the saturated state of the phase :
+     * the first step is the linear extrapolation T = T_sat + (h - h_sat) / cp_sat.
+     * \param[in,out] state state of the point, on the two-phase result of its flash
+     * \param[in] liquid    phase imposed to the object
+     * \param[in] other     key of the input other than the pressure : iHmass, iSmass or iUmass
+     * \param[in] p         pressure
+     * \param[in] value     value of that input
+     * \throw std::runtime_error when the phase has no state at (p, value),
+     *        beyond its spinodal curve
+     */
+    void metastable_state(CoolProp::AbstractState& state, bool liquid,
+                          CoolProp::parameters other, double p, double value)
+    { const double tolerance = 1.0e-10 * std::max(std::fabs(value), 1.0) ;
+      double T = state.T() ;   // saturation temperature at p
+      std::string failure ;
+      try
+         { for (int iteration = 0; iteration < 50; iteration++)
+              { update_state(state, liquid, CoolProp::PT_INPUTS, p, T) ;
+                const double residual = state.keyed_output(other) - value ;
+                if (std::fabs(residual) <= tolerance)  return ;
+                // Damped step : the phase ends at its spinodal curve, which a
+                // full step from the saturated state can overshoot
+                const double limit = 0.05 * T ;
+                double step = -residual / state.first_partial_deriv(other, CoolProp::iT, CoolProp::iP) ;
+                if (std::fabs(step) > limit)  step = (step > 0.0) ? limit : -limit ;
+                T += step ;
+              }
+           failure = "no convergence" ;
+         }
+      catch (const std::exception& e)
+         { failure = e.what() ;
+         }
+      std::ostringstream message ;
+      message << "no metastable " << (liquid ? "liquid" : "vapour") << " state at p = " << p
+              << ", " << CoolProp::get_parameter_information(other, "short") << " = " << value
+              << " (" << failure << ")" ;
+      throw std::runtime_error(message.str()) ;
     }
 
     //! A first derivative d_X_d_Y_Z : X with respect to Y at constant Z
@@ -785,6 +836,23 @@ namespace NEPTUNE_EOS
     if      (input_property[0] == NEPTUNE::p)  p_input = 0 ;
     else if (input_property[1] == NEPTUNE::p)  p_input = 1 ;
 
+    // Input other than the pressure when its flash ignores the imposed phase
+    // inside the saturation dome, where the point is a metastable state
+    CoolProp::parameters other = CoolProp::INVALID_PARAMETER ;
+    if (p_input >= 0)
+       { const CoolProp::parameters key = coolprop_key(input_property[1 - p_input]) ;
+         if ( (key == CoolProp::iHmass) || (key == CoolProp::iSmass) || (key == CoolProp::iUmass) )
+            other = key ;
+       }
+
+    // Set the state to one point, in the imposed phase whichever side of the
+    // saturation curve the point lies on. v is in the order of the inputs.
+    auto set_state = [&](const double v[2])
+       { update_state(*state, liquid_, pair, v[first], v[second]) ;
+         if ( (other != CoolProp::INVALID_PARAMETER) && (state->phase() == CoolProp::iphase_twophase) )
+            metastable_state(*state, liquid_, other, v[p_input], v[1 - p_input]) ;
+       } ;
+
     // Sort the outputs once for the whole field : what is read on the state
     // of the point, which inputs have to be perturbed, whether the saturated
     // state at the same pressure is needed
@@ -812,7 +880,7 @@ namespace NEPTUNE_EOS
     for (int idata = 0; idata < size; idata++)
        { const double values[2] = { input1[idata], input2[idata] } ;
          try
-            { update_state(*state, liquid_, pair, values[first], values[second]) ;
+            { set_state(values) ;
               for (const Output& out : plan)
                  { double& result = outputs[out.index][idata] ;
                    switch (out.kind)
@@ -842,13 +910,13 @@ namespace NEPTUNE_EOS
                    const double eps = difference_step(values[k]) ;
                    double shifted[2] = { values[0], values[1] } ;
                    shifted[k] = values[k] + eps ;
-                   update_state(*state, liquid_, pair, shifted[first], shifted[second]) ;
+                   set_state(shifted) ;
                    for (const Output& out : plan)
                       { if ( (out.kind == Output::difference) && (out.perturbed == k) )
                            outputs[out.index][idata] = evaluate(*state, out.quantity) ;
                       }
                    shifted[k] = values[k] - eps ;
-                   update_state(*state, liquid_, pair, shifted[first], shifted[second]) ;
+                   set_state(shifted) ;
                    for (const Output& out : plan)
                       { if ( (out.kind == Output::difference) && (out.perturbed == k) )
                            outputs[out.index][idata] = (outputs[out.index][idata] - evaluate(*state, out.quantity)) / (2.0 * eps) ;

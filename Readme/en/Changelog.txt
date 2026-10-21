@@ -54,6 +54,7 @@ EOS Structure:
 - Fixed warnings (14/10/2025)
 
 Thermodynamic Models (T.M.) :
+- CoolProp: metastable states (superheated liquid, subcooled vapour) evaluated in the imposed phase for (p,h), (p,s) and (p,u) inputs, instead of the two-phase mixture returned by the CoolProp flash (20/10/2026)
 
 
 ============================

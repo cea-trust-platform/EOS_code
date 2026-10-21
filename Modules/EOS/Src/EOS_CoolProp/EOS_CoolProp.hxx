@@ -51,6 +51,15 @@ namespace NEPTUNE_EOS
    * whenever CoolProp provides them, by centred differences otherwise.
    * Outputs CoolProp cannot evaluate are delegated to the generic EOS_Fluid
    * implementation.
+   *
+   * Points of the imposed phase beyond its saturation curve, superheated
+   * liquid or subcooled vapour, are evaluated as metastable states of that
+   * phase, as the CATHARE2 and REFPROP models do. The (p, T) inputs get
+   * this from CoolProp itself ; the (p, h), (p, s) and (p, u) inputs, whose
+   * CoolProp flashes return the two-phase mixture there, get it from a
+   * Newton iteration on the (p, T) flash (see the implementation). Beyond
+   * the spinodal curve of the phase no such state exists and the point is
+   * reported in error.
    */
   class EOS_CoolProp : public EOS_Fluid
   {
