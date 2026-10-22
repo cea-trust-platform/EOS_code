@@ -556,7 +556,7 @@ namespace NEPTUNE_EOS
     h_max_  = enthalpy_or(state, p_max_, T_max_, 1.0e20) ;
     h_crit_ = enthalpy_or(state, p_crit_, T_crit_, std::numeric_limits<double>::quiet_NaN()) ;
     state.specify_phase(imposed_phase(liquid_)) ;
-    h_min_  = enthalpy_or(state, p_min_, T_min_, 1.0) ;
+    h_min_  = enthalpy_or(state, p_min_, T_min_, 1.0) -3e6 ; // We choose a smaller hmin than it really is to make the code more robust.
 
     return EOS_Error::good ;
   }
