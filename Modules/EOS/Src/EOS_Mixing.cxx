@@ -465,12 +465,12 @@ std::fill(std::begin(ic), std::end(ic), -1);
         EOS_Error worst = this->compute_pv_hv_ph(input[iP][i], input[ih][i], Pv[i], hv[i], C0[i], C1[i], C2[i], C3[i], C4[i], C5[i]);
         if(worst != EOS_Error::good)
         {
+          errfield.set(i, EOS_Internal_Error( 1,worst_pv_hv_ph));
           worst_pv_hv_ph = worst;
         }
       }
       if(worst_pv_hv_ph != EOS_Error::good)
       {
-       // errfield = EOS_Internal_Error( 1,worst_pv_hv_ph);
         return worst_pv_hv_ph;
       }
 
