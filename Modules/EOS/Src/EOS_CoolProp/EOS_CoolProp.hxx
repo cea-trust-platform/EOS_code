@@ -57,9 +57,9 @@ namespace NEPTUNE_EOS
    * phase, as the CATHARE2 and REFPROP models do. The (p, T) inputs get
    * this from CoolProp itself ; the (p, h), (p, s) and (p, u) inputs, whose
    * CoolProp flashes return the two-phase mixture there, get it from a
-   * Newton iteration on the (p, T) flash (see the implementation). Beyond
-   * the spinodal curve of the phase no such state exists and the point is
-   * reported in error.
+   * Newton iteration on (rho, T), the native variables of the equation of
+   * state (see the implementation). Beyond the spinodal curve of the phase
+   * no such state exists and the point is reported in error.
    */
   class EOS_CoolProp : public EOS_Fluid
   {
