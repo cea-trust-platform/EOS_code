@@ -56,6 +56,7 @@ EOS Structure:
 Thermodynamic Models (T.M.) :
 - CoolProp: metastable states (superheated liquid, subcooled vapour) evaluated in the imposed phase for (p,h), (p,s) and (p,u) inputs, instead of the two-phase mixture returned by the CoolProp flash (20/10/2026)
 + CoolProp: (p,T), (p,h), (p,s) and (p,u) inputs solved by Newton iterations on (rho,T), the native variables of the equation of state, started from its ancillary saturation equations, the CoolProp flash kept as fallback ; perturbed points of the centred differences solved from the previous state : (p,h) points 4 to 6 times faster, metastable states 5 times faster, 1e-10 accuracy on both inputs (23/10/2026)
+- CoolProp: above the critical pressure the CoolProp flash is run with the phase left free, the imposed-phase flash failing there (23/10/2026)
 
 
 ============================

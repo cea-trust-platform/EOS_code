@@ -178,9 +178,11 @@ namespace NEPTUNE_EOS
       state.update(pair, value1, value2) ;
     }
 
-    //! Set the state to (value1, value2) on the saturation curve, the phase left free
-    void update_saturation_state(CoolProp::AbstractState& state,
-                                 CoolProp::input_pairs pair, double value1, double value2)
+    //! Set the state to (value1, value2) with the phase left free : on the
+    //! saturation curve, or above the critical pressure where the imposed
+    //! phase has no meaning and its CoolProp flash fails
+    void update_free_state(CoolProp::AbstractState& state,
+                           CoolProp::input_pairs pair, double value1, double value2)
     { state.unspecify_phase() ;
       state.update(pair, value1, value2) ;
     }
@@ -890,7 +892,7 @@ namespace NEPTUNE_EOS
             { for (int branch = 0; branch < 2; branch++)
                  { if (!needed[branch])  continue ;
                    const double values[2] = { x, double(branch) } ;
-                   update_saturation_state(*state, pair, values[first], values[second]) ;
+                   update_free_state(*state, pair, values[first], values[second]) ;
                    for (const SaturationOutput& out : plan)
                       { if (out.branch != branch)  continue ;
                         double& result = outputs[out.index][idata] ;
@@ -912,12 +914,12 @@ namespace NEPTUNE_EOS
                    // Centred difference along the saturation curve : two more flashes
                    const double p   = state->p() ;
                    const double eps = difference_step(p) ;
-                   update_saturation_state(*state, CoolProp::PQ_INPUTS, std::min(std::max(p + eps, p_min_), p_crit_), double(branch)) ;
+                   update_free_state(*state, CoolProp::PQ_INPUTS, std::min(std::max(p + eps, p_min_), p_crit_), double(branch)) ;
                    for (const SaturationOutput& out : plan)
                       { if ( (out.branch == branch) && (out.kind == SaturationOutput::difference) )
                            outputs[out.index][idata] = evaluate(*state, out.quantity) ;
                       }
-                   update_saturation_state(*state, CoolProp::PQ_INPUTS, std::min(std::max(p - eps, p_min_), p_crit_), double(branch)) ;
+                   update_free_state(*state, CoolProp::PQ_INPUTS, std::min(std::max(p - eps, p_min_), p_crit_), double(branch)) ;
                    for (const SaturationOutput& out : plan)
                       { if ( (out.branch == branch) && (out.kind == SaturationOutput::difference) )
                            outputs[out.index][idata] = (outputs[out.index][idata] - evaluate(*state, out.quantity)) / (2.0 * eps) ;
@@ -1012,6 +1014,10 @@ namespace NEPTUNE_EOS
               catch (const std::exception&)
                  { // CoolProp flash below
                  }
+              if (p >= state->p_critical())
+                 { update_free_state(*state, pair, v[first], v[second]) ;
+                   return ;
+                 }
             }
          update_state(*state, liquid_, pair, v[first], v[second]) ;
          if ( (other != CoolProp::INVALID_PARAMETER) && (state->phase() == CoolProp::iphase_twophase) )
@@ -1093,14 +1099,14 @@ namespace NEPTUNE_EOS
               if (saturation)
                  { const double p = values[p_input] ;
                    const double quality = saturation_quality(liquid_) ;
-                   update_saturation_state(*state, CoolProp::PQ_INPUTS, p, quality) ;
+                   update_free_state(*state, CoolProp::PQ_INPUTS, p, quality) ;
                    const double sigma = state->surface_tension() ;
                    double d_sigma_d_p = 0.0 ;
                    if (saturation_difference)
                       { const double eps = difference_step(p) ;
-                        update_saturation_state(*state, CoolProp::PQ_INPUTS, p + eps, quality) ;
+                        update_free_state(*state, CoolProp::PQ_INPUTS, p + eps, quality) ;
                         d_sigma_d_p = state->surface_tension() ;
-                        update_saturation_state(*state, CoolProp::PQ_INPUTS, p - eps, quality) ;
+                        update_free_state(*state, CoolProp::PQ_INPUTS, p - eps, quality) ;
                         d_sigma_d_p = (d_sigma_d_p - state->surface_tension()) / (2.0 * eps) ;
                       }
                    for (const Output& out : plan)
