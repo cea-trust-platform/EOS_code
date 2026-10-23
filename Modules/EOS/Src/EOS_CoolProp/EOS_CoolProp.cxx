@@ -59,6 +59,7 @@ namespace NEPTUNE_EOS
     const int EOS_CoolProp_Error_base = 2000 ;
     //! CoolProp raised an exception : describe_error() gives its message
     const EOS_Internal_Error COMPUTE_ERROR_(EOS_CoolProp_Error_base + 0, EOS_Error::error) ;
+    const EOS_Internal_Error COMPUTE_BAD_(EOS_CoolProp_Error_base + 1, EOS_Error::bad) ;
     //! The input fields are not a pair CoolProp can flash from
     const EOS_Internal_Error WRONG_INPUT_TYPE_(EOS_CoolProp_Error_base + 2, EOS_Error::bad) ;
 
@@ -699,7 +700,7 @@ namespace NEPTUNE_EOS
   }
 
   void EOS_CoolProp::record_failure(EOS_Error_Field& err, int idata, const std::exception& e) const
-  { err.set(idata, COMPUTE_ERROR_) ;
+  { err.set(idata, COMPUTE_BAD_) ;
     messages_[thread_index()] = std::string("CoolProp : ") + e.what() ;
   }
 
