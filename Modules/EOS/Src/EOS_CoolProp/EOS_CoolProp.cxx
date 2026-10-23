@@ -185,27 +185,162 @@ namespace NEPTUNE_EOS
       state.update(pair, value1, value2) ;
     }
 
+    // -------------------------------------------------------------------------
+    // Newton iterations in (rho, T), the native variables of the equation of state
+    // -------------------------------------------------------------------------
+    //
+    // A (rho, T) update of CoolProp costs a single evaluation of its Helmholtz
+    // equation of state, where a (p, T) update runs a density solver on it and
+    // a (p, h), (p, s) or (p, u) flash nests that solver in a search on the
+    // temperature. The states of the imposed phase are therefore solved here
+    // by Newton iterations on (rho, T), whichever side of the saturation curve
+    // the point lies on : inside the saturation dome the state found is the
+    // metastable one, superheated liquid or subcooled vapour. The phase ends
+    // at its spinodal curve, where dp/drho at constant T vanishes. The steps
+    // are capped, and a step landing on the unstable side of that curve is
+    // halved until it does not, so that the iterations cannot settle on the
+    // unstable branch of the equation of state.
+
+    //! Set the state to (rho, T) in the imposed phase and return dp/drho at constant T there
+    double update_rho_T(CoolProp::AbstractState& state, bool liquid, double rho, double T)
+    { update_state(state, liquid, CoolProp::DmassT_INPUTS, rho, T) ;
+      return state.first_partial_deriv(CoolProp::iP, CoolProp::iDmass, CoolProp::iT) ;
+    }
+
+    //! Set the state to (rho, T), the last step shortened while the point is unstable
+    /*!
+     * \param[in,out] state state of the point
+     * \param[in] liquid    phase imposed to the object
+     * \param[in,out] rho   density, reached with the step (step_rho, step_T) times factor
+     * \param[in,out] T     temperature, idem
+     * \param[in] step_rho  last Newton step on the density
+     * \param[in] step_T    last Newton step on the temperature
+     * \param[in,out] factor fraction of that step applied
+     * \return dp/drho at constant T on the state
+     * \throw std::runtime_error when ten halvings leave the point unstable
+     */
+    double stable_update(CoolProp::AbstractState& state, bool liquid, double& rho, double& T,
+                         double step_rho, double step_T, double& factor)
+    { double dp_drho = update_rho_T(state, liquid, rho, T) ;
+      for (int halvings = 0; dp_drho <= 0.0; halvings++)
+         { if (halvings == 10)  throw std::runtime_error("beyond the spinodal curve") ;
+           factor *= 0.5 ;
+           rho -= factor * step_rho ;
+           T   -= factor * step_T ;
+           dp_drho = update_rho_T(state, liquid, rho, T) ;
+         }
+      return dp_drho ;
+    }
+
+    //! Tolerance on a pressure residual : 1e-10 relative, or what the density resolves it to
+    double pressure_tolerance(double p, double rho, double dp_drho)
+    { return std::max(1.0e-10 * std::max(std::fabs(p), 1.0), 2.0e-15 * rho * dp_drho) ;
+    }
+
+    //! Set the state to the state of the imposed phase at (p, value) by Newton iterations on (rho, T)
+    /*!
+     * The residuals are p(rho, T) - p and X(rho, T) - value, X being the
+     * input other than the pressure. Started from the saturated state of the
+     * phase, the first step is the linear extrapolation along the isobar.
+     * \param[in,out] state state of the point on return
+     * \param[in] liquid    phase imposed to the object
+     * \param[in] other     key of the input other than the pressure : iHmass, iSmass or iUmass
+     * \param[in] p         pressure
+     * \param[in] value     value of that input
+     * \param[in] rho       start density
+     * \param[in] T         start temperature
+     * \throw std::runtime_error when the iterations fail : no state of the
+     *        phase at (p, value), beyond its spinodal curve, or a start too far
+     */
+    void solve_rho_T(CoolProp::AbstractState& state, bool liquid, CoolProp::parameters other,
+                     double p, double value, double rho, double T)
+    { const double tolerance = 1.0e-10 * std::max(std::fabs(value), 1.0) ;
+      double step_rho = 0.0, step_T = 0.0, factor = 1.0 ;
+      for (int iteration = 0; iteration < 50; iteration++)
+         { const double dp_drho = stable_update(state, liquid, rho, T, step_rho, step_T, factor) ;
+           const double residual_p = state.p() - p ;
+           const double residual   = state.keyed_output(other) - value ;
+           if ( (std::fabs(residual) <= tolerance)
+             && (std::fabs(residual_p) <= pressure_tolerance(p, rho, dp_drho)) )  return ;
+           // Newton step on (rho, T)
+           const double dp_dT   = state.first_partial_deriv(CoolProp::iP, CoolProp::iT,     CoolProp::iDmass) ;
+           const double dX_drho = state.first_partial_deriv(other,        CoolProp::iDmass, CoolProp::iT) ;
+           const double dX_dT   = state.first_partial_deriv(other,        CoolProp::iT,     CoolProp::iDmass) ;
+           const double det = dp_drho * dX_dT - dp_dT * dX_drho ;
+           step_rho = -(residual_p * dX_dT   - residual   * dp_dT  ) / det ;
+           step_T   = -(residual   * dp_drho - residual_p * dX_drho) / det ;
+           // Damped step, its direction kept : a full step can overshoot the spinodal curve
+           factor = 1.0 ;
+           const double limit_rho = 0.05 * rho ;
+           const double limit_T   = 0.05 * T ;
+           if (std::fabs(step_rho) > limit_rho)  factor = std::min(factor, limit_rho / std::fabs(step_rho)) ;
+           if (std::fabs(step_T)   > limit_T)    factor = std::min(factor, limit_T   / std::fabs(step_T)) ;
+           rho += factor * step_rho ;
+           T   += factor * step_T ;
+         }
+      throw std::runtime_error("no convergence") ;
+    }
+
+    //! Set the state to the state of the imposed phase at (p, T) by Newton iterations on rho
+    /*!
+     * \param[in,out] state state of the point on return
+     * \param[in] liquid    phase imposed to the object
+     * \param[in] p         pressure
+     * \param[in] T         temperature
+     * \param[in] rho       start density
+     * \throw std::runtime_error when the iterations fail
+     */
+    void solve_rho(CoolProp::AbstractState& state, bool liquid, double p, double T, double rho)
+    { double step = 0.0, factor = 1.0 ;
+      for (int iteration = 0; iteration < 50; iteration++)
+         { const double dp_drho = stable_update(state, liquid, rho, T, step, 0.0, factor) ;
+           const double residual = state.p() - p ;
+           if (std::fabs(residual) <= pressure_tolerance(p, rho, dp_drho))  return ;
+           step = -residual / dp_drho ;
+           const double limit = 0.1 * rho ;
+           factor = (std::fabs(step) > limit) ? limit / std::fabs(step) : 1.0 ;
+           rho += factor * step ;
+         }
+      throw std::runtime_error("no convergence") ;
+    }
+
+    //! Start of the iterations for (p, X) inputs : the saturated state of the
+    //! phase at p, from the ancillary equations of the fluid
+    /*!
+     * \return false at or above the critical pressure, where there is none
+     */
+    bool saturation_start(CoolProp::AbstractState& state, bool liquid, double p, double& rho, double& T)
+    { if (p >= state.p_critical())  return false ;
+      const int quality = liquid ? 0 : 1 ;
+      T   = state.saturation_ancillary(CoolProp::iT, quality, CoolProp::iP, p) ;
+      rho = state.saturation_ancillary(CoolProp::iDmolar, quality, CoolProp::iT, T) * state.molar_mass() ;
+      return true ;
+    }
+
+    //! Start density of the iterations for (p, T) inputs
+    /*!
+     * Below the critical temperature, the saturated density of the phase at
+     * T from the ancillary equations of the fluid, scaled by p / p_sat for
+     * the vapour. Above it the fluid has a single state, whichever phase is
+     * imposed : the ideal gas density, from which the isotherm is climbed.
+     */
+    double density_start(CoolProp::AbstractState& state, bool liquid, double p, double T)
+    { const double molar_mass = state.molar_mass() ;
+      if (T >= state.T_critical())  return p * molar_mass / (state.gas_constant() * T) ;
+      const int quality = liquid ? 0 : 1 ;
+      double rho = state.saturation_ancillary(CoolProp::iDmolar, quality, CoolProp::iT, T) * molar_mass ;
+      if (!liquid)  rho *= p / state.saturation_ancillary(CoolProp::iP, quality, CoolProp::iT, T) ;
+      return rho ;
+    }
+
     //! Set the state to the metastable state of the imposed phase at (p, value)
     /*!
      * The (p, h), (p, s) and (p, u) flashes of CoolProp ignore the imposed
      * phase : when the point lies inside the saturation dome they return the
      * two-phase mixture, whose temperature is the saturation temperature and
      * whose density or heat capacity mean nothing for the phase of this
-     * object. The point is then a metastable state of that phase, superheated
-     * liquid or subcooled vapour, which the equation of state does evaluate
-     * once its density and temperature are known. They are found by Newton
-     * iterations on the two residuals p(rho, T) - p and X(rho, T) - value,
-     * X being the input other than the pressure, started from the saturated
-     * state of the phase : the first step is the linear extrapolation along
-     * the isobar from that state. Each iteration is one (rho, T) update of
-     * CoolProp, the native variables of its Helmholtz equation of state,
-     * which costs a single evaluation of that equation where a (p, T) update
-     * runs a density solver on it.
-     *
-     * The phase ends at its spinodal curve, where dp/drho at constant T
-     * vanishes. The steps are capped, and a step landing on the unstable
-     * side of that curve is halved until it does not, so that the iterations
-     * cannot settle on the unstable branch of the equation of state.
+     * object. The point is then a metastable state of that phase, solved
+     * from the saturated state of the phase on that result.
      * \param[in,out] state state of the point, on the two-phase result of its flash
      * \param[in] liquid    phase imposed to the object
      * \param[in] other     key of the input other than the pressure : iHmass, iSmass or iUmass
@@ -216,50 +351,13 @@ namespace NEPTUNE_EOS
      */
     void metastable_state(CoolProp::AbstractState& state, bool liquid,
                           CoolProp::parameters other, double p, double value)
-    { const double tolerance = 1.0e-10 * std::max(std::fabs(value), 1.0) ;
-      // Saturated state of the phase at p, start of the iterations
-      double T   = state.T() ;
-      double rho = liquid ? state.saturated_liquid_keyed_output(CoolProp::iDmass)
-                          : state.saturated_vapor_keyed_output(CoolProp::iDmass) ;
-      double step_rho = 0.0, step_T = 0.0, factor = 1.0 ;
-      std::string failure ;
+    { std::string failure ;
       try
-         { for (int iteration = 0; iteration < 50; iteration++)
-              { update_state(state, liquid, CoolProp::DmassT_INPUTS, rho, T) ;
-                double dp_drho = state.first_partial_deriv(CoolProp::iP, CoolProp::iDmass, CoolProp::iT) ;
-                // Unstable point, beyond the spinodal curve : shorten the last step
-                int halvings = 0 ;
-                while (dp_drho <= 0.0)
-                   { if (++halvings > 10)  throw std::runtime_error("beyond the spinodal curve") ;
-                     factor *= 0.5 ;
-                     rho -= factor * step_rho ;
-                     T   -= factor * step_T ;
-                     update_state(state, liquid, CoolProp::DmassT_INPUTS, rho, T) ;
-                     dp_drho = state.first_partial_deriv(CoolProp::iP, CoolProp::iDmass, CoolProp::iT) ;
-                   }
-                const double residual_p = state.p() - p ;
-                const double residual   = state.keyed_output(other) - value ;
-                // The pressure is matched to 1e-10, or to what the density resolves it to
-                const double tolerance_p = std::max(1.0e-10 * std::max(std::fabs(p), 1.0), 2.0e-15 * rho * dp_drho) ;
-                if ( (std::fabs(residual) <= tolerance) && (std::fabs(residual_p) <= tolerance_p) )  return ;
-                // Newton step on (rho, T)
-                const double dp_dT   = state.first_partial_deriv(CoolProp::iP, CoolProp::iT,     CoolProp::iDmass) ;
-                const double dX_drho = state.first_partial_deriv(other,        CoolProp::iDmass, CoolProp::iT) ;
-                const double dX_dT   = state.first_partial_deriv(other,        CoolProp::iT,     CoolProp::iDmass) ;
-                const double det = dp_drho * dX_dT - dp_dT * dX_drho ;
-                step_rho = -(residual_p * dX_dT   - residual   * dp_dT  ) / det ;
-                step_T   = -(residual   * dp_drho - residual_p * dX_drho) / det ;
-                // Damped step, its direction kept : a full step from the
-                // saturated state can overshoot the spinodal curve
-                factor = 1.0 ;
-                const double limit_rho = 0.05 * rho ;
-                const double limit_T   = 0.05 * T ;
-                if (std::fabs(step_rho) > limit_rho)  factor = std::min(factor, limit_rho / std::fabs(step_rho)) ;
-                if (std::fabs(step_T)   > limit_T)    factor = std::min(factor, limit_T   / std::fabs(step_T)) ;
-                rho += factor * step_rho ;
-                T   += factor * step_T ;
-              }
-           failure = "no convergence" ;
+         { const double T   = state.T() ;
+           const double rho = liquid ? state.saturated_liquid_keyed_output(CoolProp::iDmass)
+                                     : state.saturated_vapor_keyed_output(CoolProp::iDmass) ;
+           solve_rho_T(state, liquid, other, p, value, rho, T) ;
+           return ;
          }
       catch (const std::exception& e)
          { failure = e.what() ;
@@ -886,8 +984,36 @@ namespace NEPTUNE_EOS
 
     // Set the state to one point, in the imposed phase whichever side of the
     // saturation curve the point lies on. v is in the order of the inputs.
-    auto set_state = [&](const double v[2])
-       { update_state(*state, liquid_, pair, v[first], v[second]) ;
+    // When the pressure is an input, the point is solved by Newton iterations
+    // in the native variables of the equation of state, started from the
+    // saturation curve of the phase (ancillary equations), or from the
+    // current state when the point is a perturbation of it (warm). The
+    // CoolProp flash is the fallback.
+    const bool T_input = (p_input >= 0) && (input_property[1 - p_input] == NEPTUNE::T) ;
+    const bool direct  = (other != CoolProp::INVALID_PARAMETER) || T_input ;
+    auto set_state = [&](const double v[2], bool warm)
+       { if (direct)
+            { const double p = v[p_input], value = v[1 - p_input] ;
+              try
+                 { if (T_input)
+                      { solve_rho(*state, liquid_, p, value, warm ? state->rhomass() : density_start(*state, liquid_, p, value)) ;
+                        return ;
+                      }
+                   double rho = 0.0, T = 0.0 ;
+                   if (warm)
+                      { rho = state->rhomass() ;
+                        T   = state->T() ;
+                      }
+                   if (warm || saturation_start(*state, liquid_, p, rho, T))
+                      { solve_rho_T(*state, liquid_, other, p, value, rho, T) ;
+                        return ;
+                      }
+                 }
+              catch (const std::exception&)
+                 { // CoolProp flash below
+                 }
+            }
+         update_state(*state, liquid_, pair, v[first], v[second]) ;
          if ( (other != CoolProp::INVALID_PARAMETER) && (state->phase() == CoolProp::iphase_twophase) )
             metastable_state(*state, liquid_, other, v[p_input], v[1 - p_input]) ;
        } ;
@@ -919,7 +1045,7 @@ namespace NEPTUNE_EOS
     for (int idata = 0; idata < size; idata++)
        { const double values[2] = { input1[idata], input2[idata] } ;
          try
-            { set_state(values) ;
+            { set_state(values, false) ;
               for (const Output& out : plan)
                  { double& result = outputs[out.index][idata] ;
                    switch (out.kind)
@@ -942,20 +1068,21 @@ namespace NEPTUNE_EOS
                       }
                  }
 
-              // Centred differences : two more flashes per perturbed input,
-              // shared by all the derivatives taken with respect to it
+              // Centred differences : two more states per perturbed input,
+              // shared by all the derivatives taken with respect to it, each
+              // solved from the previous state (warm start)
               for (int k = 0; k < 2; k++)
                  { if (!difference[k])  continue ;
                    const double eps = difference_step(values[k]) ;
                    double shifted[2] = { values[0], values[1] } ;
                    shifted[k] = values[k] + eps ;
-                   set_state(shifted) ;
+                   set_state(shifted, true) ;
                    for (const Output& out : plan)
                       { if ( (out.kind == Output::difference) && (out.perturbed == k) )
                            outputs[out.index][idata] = evaluate(*state, out.quantity) ;
                       }
                    shifted[k] = values[k] - eps ;
-                   set_state(shifted) ;
+                   set_state(shifted, true) ;
                    for (const Output& out : plan)
                       { if ( (out.kind == Output::difference) && (out.perturbed == k) )
                            outputs[out.index][idata] = (outputs[out.index][idata] - evaluate(*state, out.quantity)) / (2.0 * eps) ;

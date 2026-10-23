@@ -54,7 +54,7 @@ Structure EOS:
 - Correction de warnings (14/10/2025)
 Modèles Thermodynamiques (M.T.) :
 - CoolProp : états métastables (liquide surchauffé, vapeur sous-refroidie) calculés dans la phase imposée pour les entrées (p,h), (p,s) et (p,u), au lieu du mélange diphasique renvoyé par le flash CoolProp (20/10/2026)
-+ CoolProp : états métastables résolus par un Newton en (rho,T), variables natives de l'équation d'état, au lieu de flashs (p,T) répétés : environ 4 fois plus rapide, précision 1e-10 sur p et sur la seconde entrée (23/10/2026)
++ CoolProp : entrées (p,T), (p,h), (p,s) et (p,u) résolues par un Newton en (rho,T), variables natives de l'équation d'état, démarré sur ses équations ancillaires de saturation, le flash CoolProp restant en repli ; points perturbés des différences centrées résolus depuis l'état précédent : points (p,h) 4 à 6 fois plus rapides, états métastables 5 fois plus rapides, précision 1e-10 sur les deux entrées (23/10/2026)
 
 ============================
  EOS-2.1.0       :: 15-11-2024
