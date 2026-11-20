@@ -19,7 +19,8 @@
 
 #-------------------------------------------------------------------
 # install directory used when "make install" is invoked
-#--prefix=<path>
+#--execdir=<path>                      # build  directory
+#--prefix=<path>                       # install directory
 
 #-------------------------------------------------------------------
 # compilers
@@ -117,12 +118,12 @@
 
 #-------------------------------------------------------------------
 # optional plugin CoolProp                 # build EOS with CoolProp
-#--with-libcoolprop-lib=<path>             # Path to CoolProp library
-#--with-libcoolprop-include=<path>/include # Path to CoolProp include folder
-#--with-coolprop=<path>                    # Path to CoolProp ThermoModel
+#--with-libcoolprop=<file/path>        # Path to CoolProp library
+#--with-coolprop=<file/path>               # Path to CoolProp ThermoModel
 
 
 
 #-------------------------------------------------------------------
 # print the help message and exit
 #--help
+
