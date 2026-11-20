@@ -202,3 +202,22 @@
  - un répertoire SRC_EOS,        de l'interface entre le plugin et EOS
  - un répertoire DATA,           des données propres au M.T.
  - un répertoire TCS,            des tests de validation du M.T.
+
+
+
+ Installation de la dépendance CoolProp
+ --------------------------------------
+
+ La bibliothèque EOS peut utiliser la bibliothèque thermodynamique CoolProp. Un script d'installation ainsi que la procédure pour l'ajouter dans EOS sont disponibles sur le MediaWiki d'EOS, dans la section dédiée à l'ajout de cette dépendance.
+
+ L'installation repose sur le téléchargement du dépôt CoolProp (git clone), puis la compilation de coolprop. La version 6.4.3 a été testée et validée. L'installation doit générer les versions statique et partagée de CoolProp dans un même répertoire.
+
+ Pour plus de détails sur la procédure d'installation et la configuration des chemins nécessaires à la compilation d'EOS, consulter la documentation MediaWiki d'EOS, section « Installation de CoolProp ».
+
+
+
+ Documentation et tutoriels EOS
+ ------------------------------
+
+Un MediaWiki dédié à EOS est disponible. Il regroupe plusieurs documentations et tutoriels permettant d'accompagner les utilisateurs dans la prise en main et l'utilisation de la bibliothèque tel qu'un tutoriel pour la génération de maillage et l'utilisation de l'interpolateur, un tutoriel d'utilisation de l'API Python la procédure d'installation de CoolProp...
+Ces documentations permettent de retrouver les procédures d'installation, des exemples d'utilisation ainsi que des informations utiles au développement et à la validation d'EOS.

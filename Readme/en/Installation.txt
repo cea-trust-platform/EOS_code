@@ -175,3 +175,17 @@
  - SRC_EOS directory,      for plugin-EOS interface
  - DATA directory,         for T.M. data
  - TCS directory ,         for T.M. validation tests
+
+ Installation of the CoolProp Dependency
+ ---------------------------------------
+
+ The EOS library can use the CoolProp thermodynamic library. An installation script, along with instructions for integrating CoolProp into EOS, is available on the EOS MediaWiki, in the section dedicated to this dependency.
+
+ The installation process involves cloning the CoolProp repository (git clone), followed by compiling the library. Version 6.4.3 has been tested and validated. The installation must generate both static and shared versions of CoolProp in the same installation directory.
+
+ For further details about the installation procedure and the configuration of the paths required to compile EOS, refer to the "CoolProp Installation" section of the EOS MediaWiki.
+
+ EOS Documentation and Tutorials
+ -------------------------------
+ 
+ A dedicated EOS MediaWiki is available. It provides various documentation resources and tutorials to help users get started with and use the library. These include, for example, a tutorial on mesh generation and the use of the interpolator, a tutorial on using the Python API, instructions for creating validation files, software development documentation, and the CoolProp installation procedure.
