@@ -32,7 +32,7 @@ fi
 
 # ----------------------------------------
 # check
-if [ -z $NEPTUNE_EOS_COOLPROP ] || [ ! -d $NEPTUNE_EOS_COOLPROP && ! -f $NEPTUNE_EOS_COOLPROP ] ; then
+if [ -z $NEPTUNE_EOS_COOLPROP ] || { [ ! -d $NEPTUNE_EOS_COOLPROP ] && [ ! -f $NEPTUNE_EOS_COOLPROP ]; }; then
     eos_error 43 "unvalid path for --with-coolprop option : $NEPTUNE_EOS_COOLPROP"
 fi
 if [ -d $NEPTUNE_EOS_COOLPROP/TCS ] ; then

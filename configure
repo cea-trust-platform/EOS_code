@@ -87,10 +87,12 @@ Options to install plugins:
   --with-nak=<file/path>                build EOS with plugin Nak       (.tgz/.bz2 file or directory path)
   --with-flica4=<file/path>             build EOS with plugin Flica4    (.tgz/.bz2 file or directory path)
                                         May need libtirpc on recent systems
+  --with-coolprop=<path>                build EOS with plugin CoolProp  (directory path)
+  --with-libcoolprop=<path>             path to the CoolProp library installation, which holds the
+                                        static_library directory (CoolPropLib.h, libCoolProp.a)
+                                        (optional, default is the path given to --with-coolprop)
   --with-interpolator                   build EOS with interpolator
 
-  --with-coolprop
-  --with-libcoolprop
   --with-doc-sphinx                     add Sphinx HTML documentation
   --without-doc-sphinx                  do not add Sphinx documentation (default)
 Some influential environment variables:
